@@ -1,46 +1,106 @@
-
 <?php
-$servername = "50.62.209.18:3306";
-$username = "cresolwebuser";
-$password = "cresolwebuser123";
-$dbname = "cresolwebsitelive";
+require_once __DIR__ . '/form_mailer.php';
 
-// Create connection
-$conn = new mysqli($servername, $username, $password, $dbname);
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+$profiles = ['Web Developer', 'Web Designer', 'Soft. Developer', 'Android Developer', 'Tester', 'Marketing', 'HR'];
+$skillOptions = ['HTML', 'CSS', 'Java Script', 'PHP', 'JAVA', '.NET', 'Other'];
+
+$errors = [];
+$sendError = '';
+$old = ['r_name' => '', 'r_email' => '', 'r_profile' => '', 'r_mobile' => '', 'r_radio' => 'Fresher', 'r_year' => '', 'r_month' => '', 'r_skills' => []];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // A file bigger than post_max_size empties $_POST entirely.
+    if (empty($_POST) && !empty($_SERVER['CONTENT_LENGTH'])) {
+        $errors[] = 'The uploaded file is too large. Maximum size is ' . (form_config()['resume_max_bytes'] / 1048576) . ' MB.';
+    } else {
+        foreach (['r_name', 'r_email', 'r_profile', 'r_mobile', 'r_radio', 'r_year', 'r_month'] as $key) {
+            $old[$key] = form_input($key);
+        }
+        $old['r_skills'] = isset($_POST['r_skills']) && is_array($_POST['r_skills'])
+            ? array_values(array_intersect($skillOptions, $_POST['r_skills'])) : [];
+
+        if (form_is_spam()) {
+            header('Location: career.php?status=success#career-form');
+            exit;
+        }
+        if (!form_token_valid()) {
+            $errors[] = 'Your session expired. Please submit the form again.';
+        }
+        if ($old['r_name'] === '' || mb_strlen($old['r_name']) > 100) {
+            $errors[] = 'Please enter your name.';
+        }
+        if (!filter_var($old['r_email'], FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Please enter a valid email address.';
+        }
+        if (!in_array($old['r_profile'], $profiles, true)) {
+            $errors[] = 'Please select your profile.';
+        }
+        if (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $old['r_mobile'])) {
+            $errors[] = 'Please enter a valid mobile number.';
+        }
+        if (!in_array($old['r_radio'], ['Fresher', 'Experienced'], true)) {
+            $old['r_radio'] = 'Fresher';
+        }
+        if ($old['r_radio'] === 'Experienced') {
+            $y = filter_var($old['r_year'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 50]]);
+            $m = filter_var($old['r_month'] === '' ? '0' : $old['r_month'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 11]]);
+            if ($y === false || $m === false || ($y === 0 && $m === 0)) {
+                $errors[] = 'Please enter your experience (years 0-50, months 0-11).';
+            }
+        }
+        if ($old['r_profile'] !== 'HR' && !$old['r_skills']) {
+            $errors[] = 'Please select at least one language.';
+        }
+
+        // Resume upload: attached to the email, never stored on the server.
+        $attachment = null;
+        $file = $_FILES['r_resume'] ?? null;
+        $cfg = form_config();
+        if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
+            $errors[] = 'Please upload your resume.';
+        } elseif (in_array($file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $file['size'] > $cfg['resume_max_bytes']) {
+            $errors[] = 'Resume is too large. Maximum size is ' . ($cfg['resume_max_bytes'] / 1048576) . ' MB.';
+        } elseif ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            $errors[] = 'Resume upload failed. Please try again.';
+        } else {
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            if (!in_array($ext, $cfg['resume_extensions'], true)) {
+                $errors[] = 'Resume must be a ' . strtoupper(implode(', ', $cfg['resume_extensions'])) . ' file.';
+            } else {
+                $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', $old['r_name']) ?: 'candidate';
+                $attachment = ['path' => $file['tmp_name'], 'name' => 'Resume_' . trim($safeName, '_') . '.' . $ext];
+            }
+        }
+
+        if (!$errors) {
+            $experience = $old['r_radio'] === 'Experienced'
+                ? sprintf('%d year(s) %d month(s)', (int) $old['r_year'], (int) $old['r_month'])
+                : 'Fresher';
+            $html = form_email_html('New job application', [
+                'Name'       => $old['r_name'],
+                'Email'      => $old['r_email'],
+                'Profile'    => $old['r_profile'],
+                'Mobile'     => $old['r_mobile'],
+                'Experience' => $experience,
+                'Languages'  => $old['r_skills'] ? implode(', ', $old['r_skills']) : '-',
+                'Resume'     => $attachment['name'] . ' (attached)',
+            ]);
+            list($ok, $err) = form_send_mail(
+                'Job application: ' . $old['r_profile'] . ' - ' . $old['r_name'],
+                $html, $old['r_email'], $old['r_name'], [$attachment]
+            );
+            if ($ok) {
+                header('Location: career.php?status=success#career-form');
+                exit;
+            }
+            $sendError = form_failure_message($err);
+        }
+    }
 }
-
-$rn = $_GET['r_name'];
-$rp = $_GET['r_profile'];
-$rm = $_GET['r_mobile'];
-$re = $_GET['r_radio'];
-$ry = $_GET['r_year'];
-$rmo= $_GET['r_month'];
-
-$rs = implode(',', $_GET['r_skills']);
-$rr = $_GET['r_resume'];
-$docc=($_FILES['r_resume']['name']);
-$doc =$date1.str_replace('','',$docc);
-$target = "resume_2/";
-$target = $target.basename($doc);
-
-$sql = "INSERT INTO resume (name, profile, mobile, experience, exp_year, exp_month, skills, resume)
-VALUES ('$rn', '$rp', '$rm', '$re', '$ry', '$rmo', '$rs', '$rr' )";
-
-if ($conn->query($sql) === TRUE) {
-    
-} else {
-    echo "Error: " . $sql . "<br>" . $conn->error;
-}
-
-$conn->close();
-
-
+$token = form_token();
+$sent = isset($_GET['status']) && $_GET['status'] === 'success';
+$isExperienced = $old['r_radio'] === 'Experienced';
 ?>
-
-
 <!DOCTYPE HTML>
 <html>
 	<head>
@@ -137,91 +197,90 @@ $conn->close();
          <hr>
         </div>
 
-        <form>
+        <div id="career-form">
+        <?php if ($sent): ?>
+          <div class="alert alert-success">Thank you for applying! We have received your application and will contact you if your profile matches.</div>
+        <?php endif; ?>
+        <?php if ($errors): ?>
+          <div class="alert alert-danger"><?php echo implode('<br>', array_map('e', $errors)); ?></div>
+        <?php endif; ?>
+        <?php if ($sendError !== ''): ?>
+          <div class="alert alert-danger"><?php echo e($sendError); ?></div>
+        <?php endif; ?>
+        </div>
+
+        <form action="career.php#career-form" method="POST" enctype="multipart/form-data">
+         <input type="hidden" name="form_token" value="<?php echo e($token); ?>">
+         <div style="position:absolute;left:-9999px" aria-hidden="true">
+           <input type="text" name="website" tabindex="-1" autocomplete="off">
+         </div>
          <div class="career-form">
         <div class="row">
          
            <div class='col-md-6'>
              <label>Your Name</label>
-             <input id="name" type="text" name="r_name" class="form-control" placeholder="Your full name">
+             <input id="name" type="text" name="r_name" class="form-control" required maxlength="100" placeholder="Your full name" value="<?php echo e($old['r_name']); ?>">
            </div>
            <div class='col-md-6'>
              <label>Your Profile </label>
-             <select class="form-control" id="profile" name='r_profile'>
-               <option value="Select">Select</option>
-               <option value="Web Developer">Web Developer</option>
-               <option value="Web Designer">Web Designer</option>
-               <option value="Soft. Developer">Soft. Developer</option>
-               <option value="Android Developer">Android Developer</option>
-               <option value="Tester">Tester</option>
-               <option value="Marketing">Marketing</option>
-               <option value="HR">HR</option>
+             <select class="form-control" id="profile" name='r_profile' required>
+               <option value="">Select</option>
+               <?php foreach ($profiles as $p): ?>
+               <option value="<?php echo e($p); ?>"<?php echo $old['r_profile'] === $p ? ' selected' : ''; ?>><?php echo e($p); ?></option>
+               <?php endforeach; ?>
              </select>
            </div>
 
-            
-           
+           <div class='col-md-6'>
+             <label>Email</label>
+             <input id="email" type="email" name="r_email" class="form-control" required maxlength="150" placeholder="Your email address" value="<?php echo e($old['r_email']); ?>">
+           </div>
 
               <div class="col-md-6">
              <label>Mobile Number</label>
-             <input id="mobile" type="number" name="r_mobile" class="form-control" placeholder="Enter Mobile Number">
+             <input id="mobile" type="tel" name="r_mobile" class="form-control" required maxlength="20" pattern="\+?[0-9 ()\-]{7,20}" placeholder="Enter Mobile Number" value="<?php echo e($old['r_mobile']); ?>">
            </div>
 
 
-              <div class="col-md-6 radio-margin">
+              <div class="col-md-12 radio-margin">
             <div class="row">
 
                <div class="col-md-5">
                    <label class="container-radio" >Fresher
-             <input type="radio"  name="r_radio" checked="" id="radio-1" value="Fresher">
+             <input type="radio"  name="r_radio" id="radio-1" value="Fresher"<?php echo $isExperienced ? '' : ' checked'; ?>>
              <span class="checkmark"></span>
+                   </label>
                 </div>
 
             <div class="col-md-6">
               <label class="container-radio">Experienced
-             <input type="radio"  name="r_radio" id="radio-2" value="Experienced">
+             <input type="radio"  name="r_radio" id="radio-2" value="Experienced"<?php echo $isExperienced ? ' checked' : ''; ?>>
              <span class="checkmark"></span>
+              </label>
             </div>
-             
-               
+
                 </div>
-
-
-            
            </div>
 
-          
-                
-
-                <div class="experience-section" style="display: none;">
+                <div class="experience-section"<?php echo $isExperienced ? '' : ' style="display: none;"'; ?>>
              <div class="col-md-6">
                  <label>Years</label>
-                  <input id="years"  type="number" name="r_year" class="form-control" value="" min="0" placeholder="- -">
+                  <input id="years"  type="number" name="r_year" class="form-control" min="0" max="50" placeholder="- -" value="<?php echo e($old['r_year']); ?>">
                </div>
                 <div class="col-md-6">
                  <label>Month</label>
-                 <input id="months" type="number" name="r_month" class="form-control" value="" min="0"
-                 placeholder="- -">
+                 <input id="months" type="number" name="r_month" class="form-control" min="0" max="11" placeholder="- -" value="<?php echo e($old['r_month']); ?>">
                </div>
              </div>
 
-               <div class="col-md-12" id="select-language">
+               <div class="col-md-12" id="select-language"<?php echo $old['r_profile'] === 'HR' ? ' style="display: none;"' : ''; ?>>
             <label>Select Languages</label>  
-  <select class="js-example-basic-multiple form-control" name="r_skills[]" multiple="multiple" placeholder="" id="select_language">
-
-  <option value="HTML">HTML</option>
-   <option value="CSS">CSS</option>
-   <option value="Java Script">Java Script</option>
-   <option value="PHP">PHP</option>
-   <option value="JAVA">JAVA</option>
-  <option value=".NET">.NET</option>
-  <option value="Other">Other</option>
+  <select class="js-example-basic-multiple form-control" name="r_skills[]" multiple="multiple" id="select_language">
+  <?php foreach ($skillOptions as $sk): ?>
+  <option value="<?php echo e($sk); ?>"<?php echo in_array($sk, $old['r_skills'], true) ? ' selected' : ''; ?>><?php echo e($sk); ?></option>
+  <?php endforeach; ?>
 </select>
              </div>
-             
-
-         
-
 
         </div>
         <hr>
@@ -230,13 +289,13 @@ $conn->close();
           <div class="col-md-6">
 
                 <div >
-                    <label>Upload Resume</label>
-                   <input type="file"  style="width:100%" id="resume_file" name='r_resume'>
+                    <label>Upload Resume (PDF, DOC, DOCX &ndash; max 5 MB)</label>
+                   <input type="file"  style="width:100%" id="resume_file" name='r_resume' required accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
                 </div>
                
               </div>
               <div class="col-md-6">
-                <input type="Submit" name="" class="btn btn-primary" style="width:100%" >
+                <input type="submit" value="Submit" class="btn btn-primary" style="width:100%" >
               </div>
        </div>
        </div>
@@ -292,21 +351,6 @@ $conn->close();
       AOS.init({
         easing: 'ease-in-out-sine'
       });
-
-      setInterval(addItem, 300);
-
-      var itemsCounter = 1;
-      
-
-      function addItem () {
-        if (itemsCounter > 42) return;
-        var item = document.createElement('div');
-        item.classList.add('aos-item');
-        item.setAttribute('data-aos', 'fade-up');
-        item.innerHTML = '<div class="aos-item__inner"><h3>' + itemsCounter + '</h3></div>';
-        container.appendChild(item);
-        itemsCounter++;
-      }
     </script>
 <script src="js/application_function.js"></script>
 
@@ -400,7 +444,7 @@ $(document).ready(function(){
   $('#profile').change(function(){
 
     var x=$('#profile').val();
-    if(x=='hr'){
+    if(x=='HR'){
       $('#select-language').hide();
     }
 
@@ -418,54 +462,7 @@ $(document).ready(function(){
 </script>
 
 
-<script type="text/javascript">
-  
-function submitDetail(assemblyNumber){
 
-  var name = $("#name").val();
-  var mobile = $("#mobile").val();
-  var years = $("#years").val();
-  var months = $("#months").val();
-  //var radio_fresher = $("#radio-1").val();
-
-  var resume_file = $("#resume_file").val();
-  var select_language = $("#select_language").val();
-  var profile = $("#profile").val();
-
-  //var radio_fresher = $('input[name=radio]:checked', '#myForm').val()
-  var radio_fresher = $("input[name=radio]:checked").val(); 
-
-  // alert(name);
-  // alert(mobile);
-  // alert(years);
-  // alert(months);
-  // alert(select_language);
-  // alert(profile);
-  alert(radio_fresher);
-
-
-
-  
-  
-  // $.ajax({
-  //   url:"AjaxGetAssemblyUserList.php",
-  //   data:{AssemblyNumber:assemblyNumber},
-  //   type:'post',
-  //   success:function(response){
-  //     console.log(response);
-  //     var arr = JSON.parse(response);
-  //     if(arr.length>0){
-  //        arr.forEach(function(data){
-  //           $('#select_username').append($("<option/>", {value: data.username,text: data.username}));
-  //        });
-  //     }
-  //   }
-  // });
-}
-
-
-
-</script>
 
 <!-- <script type="text/javascript">
    

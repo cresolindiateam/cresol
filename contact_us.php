@@ -1,124 +1,54 @@
 <?php
-$servername = "50.62.209.18:3306";
-$username = "cresolwebuser";
-$password = "cresolwebuser123";
-$dbname = "cresolwebsitelive";
+require_once __DIR__ . '/form_mailer.php';
 
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
-require 'PHPMailer/PHPMailerAutoload.php';
-require 'PHPMailer/src/Exception.php';
-require 'PHPMailer/src/PHPMailer.php';
-require 'PHPMailer/src/SMTP.php';
+$errors = [];
+$old = ['u_name' => '', 'u_email' => '', 'u_number' => '', 'u_message' => ''];
+$sendError = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    foreach ($old as $key => $_) {
+        $old[$key] = form_input($key, $key === 'u_message');
+    }
 
-// Create connection
-$conn = new mysqli($servername, $username, $password, $dbname);
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+    if (form_is_spam()) {
+        // Pretend success for bots.
+        header('Location: contact_us.php?status=success#contact-form');
+        exit;
+    }
+    if (!form_token_valid()) {
+        $errors[] = 'Your session expired. Please submit the form again.';
+    }
+    if ($old['u_name'] === '' || mb_strlen($old['u_name']) > 100) {
+        $errors[] = 'Please enter your name.';
+    }
+    if (!filter_var($old['u_email'], FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Please enter a valid email address.';
+    }
+    if (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $old['u_number'])) {
+        $errors[] = 'Please enter a valid contact number.';
+    }
+    if (mb_strlen($old['u_message']) < 2 || mb_strlen($old['u_message']) > 5000) {
+        $errors[] = 'Please write a message (up to 5000 characters).';
+    }
+
+    if (!$errors) {
+        $html = form_email_html('New contact enquiry', [
+            'Name'           => $old['u_name'],
+            'Email'          => $old['u_email'],
+            'Contact Number' => $old['u_number'],
+            'Message'        => $old['u_message'],
+        ]);
+        list($ok, $err) = form_send_mail('Website enquiry from ' . $old['u_name'], $html, $old['u_email'], $old['u_name']);
+        if ($ok) {
+            header('Location: contact_us.php?status=success#contact-form');
+            exit;
+        }
+        $sendError = form_failure_message($err);
+    }
 }
-
-$un = $_GET['u_name'];
-$ue = $_GET['u_email'];
-$unum = $_GET['u_number'];
-$um = $_GET['u_message'];
-
-$sql = "INSERT INTO contact_us (name, email, mobile, message)
-VALUES ('$un', '$ue', '$unum', '$um')";
-
-if ($conn->query($sql) === TRUE) {
-    
-
-
-if(isset($_REQUEST['contact'])){ 
-
-		$usrEmail =$_REQUEST['u_email']; 
-		$name =$_REQUEST['u_name'];
-		  $comment =$_REQUEST['u_message'];  
-		    $number =$_REQUEST['u_number'];  
-
- 
-	      $message_body = '<DIV>
-						<TABLE style="BORDER-RIGHT: #ededed 10px solid; BORDER-TOP: #ededed 10px solid; MARGIN: 0px auto; BORDER-LEFT: #ededed 10px solid; WIDTH: 600px; BORDER-BOTTOM: #ededed 10px solid; FONT-FAMILY: Verdana, sans-serif; BACKGROUND-COLOR: #efefef" cellSpacing=0 cellPadding=0 border=600>
-						<TBODY>
-						<TR>
-						<TD>
-						<TABLE style="PADDING-LEFT: 20px; FONT-SIZE: 13px; MARGIN: 15px; COLOR: #0000ff" cellSpacing=0 cellPadding=0 width=600 border=0>
-						<TBODY>
-						<TR>
-						<TD style="PADDING-RIGHT: 5px; PADDING-LEFT: 20px; FONT-WEIGHT: bold; FONT-SIZE: 30px; PADDING-BOTTOM: 5px; MARGIN: 20px; COLOR: #0000ff; PADDING-TOP: 5px; FONT-FAMILY: Trebuchet MS, Verdana, sans-serif">Cresol</TD></TR>
-						<TR>
-						<TD style="PADDING-RIGHT: 20px; PADDING-LEFT: 20px; FONT-SIZE: 12px; PADDING-BOTTOM: 20px; PADDING-TOP: 20px; FONT-FAMILY: Trebuchet MS, Verdana, sans-serif" vAlign=top>Dear '.$name.'  ,<BR>
-						<br>
-						    Your new usrEmail :'.$usrEmail.' 
-						<br>
-						     Your Contact Number : '.$number.'
-						 <BR><BR>
-						<br>
-						'.$comment.'<BR><BR>
-						<BR>
-						<BR>Kind regards,<BR><b>Cresol Adminstrator</b>
-						</TD></TR>
-						<TR><TD><DIV style="FONT-SIZE: 10px; MARGIN: 10px 0px; WIDTH: 600px; COLOR: #0000ff; TEXT-ALIGN: center"></DIV></TD></TR></TBODY></TABLE></TD></TR></TBODY></TABLE></DIV>';
-						
-					 
-
-					if (strtoupper(substr(PHP_OS,0,3)=='WIN')) {
-					$eol="\r\n";
-					} elseif (strtoupper(substr(PHP_OS,0,3)=='MAC')) {
-					$eol="\r";
-					} else {
-					$eol="\n";
-					} 
-					
-	
-	                   $recemail='nitesh@cresol.in';
-						$subject = "Hello CRESOL, Visitor Arrived";
-						$mail = new PHPMailer();
-		                 
-                       $mail-> isSMTP();
-						$mail->SMTPAuth = false;     
-						$mail->SMTPSecure = 'none';
-						$mail->Host = 'relay-hosting.secureserver.net';   
-						$mail->Port = 25;
-						$mail->setFrom('cresolnitesh@gmail.com', 'CRESOL Lead', 0);
-						// Add a recipient
-						$mail->addAddress($recemail);
-						$mail->addCC('');
-						$mail->addBCC('nitesh@cresol.in');
-						// Set email format to HTML
-						$mail->isHTML(true);
-						// Mail subject
-						$mail->Subject = 'Lead Arrived';
-
-						$mail->Body    = $message_body;
-						// Send email
-						if(!$mail->send()) {
-						//echo "<script>alert('Message could not be sent. Mailer Error:  $mail->ErrorInfo');</script>";
-						echo 'Message could not be sent. Mailer Error: '.$mail->ErrorInfo;
-						} else {
-						//echo "<script>alert('Message has been sent.');</script>";
-						echo 'Mail has been sent.';
-						}
-
-		}   
-	
-	
-	
-	
-} else {
-    echo "Error: " . $sql . "<br>" . $conn->error;
-}
-
-$conn->close();
-
-
+$token = form_token();
+$sent = isset($_GET['status']) && $_GET['status'] === 'success';
 ?>
-
-
-
-
 <!DOCTYPE HTML>
 <html>
 	<head>
@@ -371,24 +301,37 @@ $conn->close();
              
               <h3>Feel free to contact us <i class="fas fa-envelope-open pull-right gray-i"></i></h3>
              <div class="bold-divider"></div>
-              <div class="contact-form">
-                <form action="" method="GET">
-              <div class="row">
-              	<div class="col-md-6"> 
-                  <i class="fas fa-user contact-inner-icon" ></i>
-              		<input type="text" name="u_name" class="form-control"  placeholder="Enter your name">
-              	</div>
-              	<div class="col-md-6"> 
-                <i class="fas fa-envelope contact-inner-icon" ></i>
-              		<input type="email" name="u_email" required class="form-control" placeholder="Enter your mail">
-              	</div>
-                <div class="col-md-6"> 
-                <i class="fas fa-envelope contact-inner-icon" ></i>
-                  <input type="text" name="u_number" class="form-control" required placeholder="Enter your Contact no">
+              <div class="contact-form" id="contact-form">
+                <?php if ($sent): ?>
+                  <div class="alert alert-success">Thank you! Your message has been sent. We will get back to you soon.</div>
+                <?php endif; ?>
+                <?php if ($errors): ?>
+                  <div class="alert alert-danger"><?php echo implode('<br>', array_map('e', $errors)); ?></div>
+                <?php endif; ?>
+                <?php if ($sendError !== ''): ?>
+                  <div class="alert alert-danger"><?php echo e($sendError); ?></div>
+                <?php endif; ?>
+                <form action="contact_us.php#contact-form" method="POST">
+                <input type="hidden" name="form_token" value="<?php echo e($token); ?>">
+                <div style="position:absolute;left:-9999px" aria-hidden="true">
+                  <input type="text" name="website" tabindex="-1" autocomplete="off">
                 </div>
-              	<div class="col-md-6"> 
+              <div class="row">
+              	<div class="col-md-6">
+                  <i class="fas fa-user contact-inner-icon" ></i>
+              		<input type="text" name="u_name" class="form-control" required maxlength="100" placeholder="Enter your name" value="<?php echo e($old['u_name']); ?>">
+              	</div>
+              	<div class="col-md-6">
+                <i class="fas fa-envelope contact-inner-icon" ></i>
+              		<input type="email" name="u_email" required class="form-control" maxlength="150" placeholder="Enter your mail" value="<?php echo e($old['u_email']); ?>">
+              	</div>
+                <div class="col-md-6">
+                <i class="fas fa-phone contact-inner-icon" ></i>
+                  <input type="tel" name="u_number" class="form-control" required maxlength="20" pattern="\+?[0-9 ()\-]{7,20}" placeholder="Enter your Contact no" value="<?php echo e($old['u_number']); ?>">
+                </div>
+              	<div class="col-md-6">
                   <i class="fas fa-pencil-alt contact-inner-icon" ></i>
-              		<textarea  name="u_message" placeholder="Write here..." required class="form-control"></textarea>
+              		<textarea  name="u_message" placeholder="Write here..." required maxlength="5000" class="form-control"><?php echo e($old['u_message']); ?></textarea>
               		<div> 
                     <input class="btn btn-primary pull-right" type="submit" name="contact" value="Send"  ></div>
               	</div> 
@@ -448,21 +391,6 @@ $conn->close();
       AOS.init({
         easing: 'ease-in-out-sine'
       });
-
-      setInterval(addItem, 300);
-
-      var itemsCounter = 1;
-      
-
-      function addItem () {
-        if (itemsCounter > 42) return;
-        var item = document.createElement('div');
-        item.classList.add('aos-item');
-        item.setAttribute('data-aos', 'fade-up');
-        item.innerHTML = '<div class="aos-item__inner"><h3>' + itemsCounter + '</h3></div>';
-        container.appendChild(item);
-        itemsCounter++;
-      }
     </script>
 <script src="js/application_function.js"></script>
 
@@ -512,11 +440,9 @@ $(document).ready(function(){
   $("#header").load("header.html"); 
   $("#footer").load("footer.html"); 
 
-   var pageURL = $(location).attr("href"); 
-   var thanks = pageURL.split('?');
-   if(thanks[1]!=null){
+   <?php if ($sent): ?>
       $('#myModal').modal('show');
-   }
+   <?php endif; ?>
    
 
   });
