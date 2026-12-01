@@ -58,7 +58,7 @@
       <link rel="stylesheet" href="fontawesome-free-5.0.13/web-fonts-with-css/css/font-awesome-animation.css" media="screen" type="text/css">
       <link rel="stylesheet" href="fontawesome-free-5.0.13/web-fonts-with-css/css/font-awesome-animation.min.css" media="screen" type="text/css">
    </head>
-   <body onload="animate_string('target')">
+   <body>
       <a class="quick-chat" style="display: none;">
       <i class="fa fa-comments-o faa-tada animated fa-2x"></i>
       </a>
@@ -695,42 +695,7 @@
       <script  defer src="js/magnific-popup-options.js"></script>
       <!-- Main -->
       <script  src="js/main.js"></script>
-      
-      <script>
-         AOS.init({
-           easing: 'ease-in-out-sine'
-         });
-         
-         setInterval(addItem, 300);
-         
-         var itemsCounter = 1;
-         
-         
-         function addItem () {
-           if (itemsCounter > 42) return;
-           var item = document.createElement('div');
-           item.classList.add('aos-item');
-           item.setAttribute('data-aos', 'fade-up');
-           item.innerHTML = '<div class="aos-item__inner"><h3>' + itemsCounter + '</h3></div>';
-           container.appendChild(item);
-           itemsCounter++;
-         }
-      </script>
       <script  src="js/application_function.js"></script>
-      <script type="text/javascript">
-         function animate_string(id) 
-         {
-         var element = document.getElementById(id);
-         var textNode = element.childNodes[0]; // assuming no other children
-         var text = textNode.data;
-         
-         setInterval(function () 
-         {
-         text = text[text.length - 1] + text.substring(0, text.length - 1);
-         textNode.data = text;
-         }, 100);
-         }
-      </script>
       <script type="text/javascript">
          $(window).scroll(function(){
          
